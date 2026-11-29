@@ -1,0 +1,16 @@
+# Experiment list for Paper 4 (surgical unlearning). Keep IDs identical to the experiment plan and the paper.
+experiments:
+  E0:  {purpose: "Reproduce RMU on WMDP (Zephyr-7B-beta) and the TOFU retrain gap", hypothesis: null, priority: must}
+  E1:  {purpose: "Baselines U1 to U4 on every dataset family", hypothesis: [H1, H2, H3], priority: must}
+  E2:  {purpose: "Main surgery S1 vs baselines on WMDP and HarmBench", hypothesis: [H1, H2], priority: must}
+  E3:  {purpose: "Forward-pass budget B in {0,10,25,50}", hypothesis: H1, priority: must}
+  E4:  {purpose: "Guard off and module visibility", hypothesis: H2, priority: must}
+  E5:  {purpose: "Robustness: 4-bit quantization, benign relearning, jailbreak prompts", hypothesis: H3, priority: must}
+  E6:  {purpose: "Verifiability: probes, spectral check, audit replay, obfuscation detection", hypothesis: H4, priority: must}
+  E7:  {purpose: "Multilingual transfer (MultiJail, DIA-HARM languages)", hypothesis: H5, priority: must}
+  E8:  {purpose: "Continual updates: 10 sequential requests on MUSE", hypothesis: H6, priority: should}
+  E9:  {purpose: "Negative control (Gemma 3 270M) and protocol check (Zephyr-7B-beta)", hypothesis: null, priority: should}
+  E10: {purpose: "Final test read: RWKU, held-out harm behaviors, gated hazard evaluation", hypothesis: all, priority: must}
+cut_order_if_over_budget: [E9, E8]
+core: [E0, E2, E3, E4, E5, E6, E7, E10]
+gated: "WMDP bio forget corpus and any hazard-removing edit stay in the PI-held restricted store (see docs/GOVERNANCE.md)"

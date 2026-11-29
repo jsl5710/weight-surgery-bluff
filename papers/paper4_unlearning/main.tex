@@ -1,0 +1,201 @@
+\documentclass[11pt]{article}
+\usepackage[review]{acl}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\IfFileExists{inconsolata.sty}{\usepackage{inconsolata}}{}
+\usepackage{graphicx}
+\input{macros}
+
+\title{Surgical Unlearning: Targeted Forgetting and Verifiable Safety Updates\\
+with LLM-Driven Weight Surgery}
+
+\author{Jason S. Lucas \\
+  Secure and Ethical AI Lab (SEAL), Department of Information Science \\
+  University of Colorado Boulder \\
+  \texttt{jason.lucas@colorado.edu} \\\And
+  Collaborator XX \\
+  Affiliation XX}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Safety updates to a deployed language model usually mean unlearning: removing hazardous knowledge, forgetting private or copyrighted content, or teaching the model to refuse specific behaviors. Gradient-based unlearning is blunt, can damage general ability, and its apparent success can be undone by quantization or benign fine-tuning. We test whether a general LLM that reads and writes a model's weights as text, with forward passes as its only feedback, can make such updates more precisely and more verifiably. Using AI safety datasets for hazardous knowledge, harmful behavior and deleted content, we compare surgery with gradient ascent, preference-style unlearning, representation control and low-rank fine-tuning. Surgery brings forget accuracy to within \xx{} points of the best baseline, changes utility by \xx{} points, keeps \xx{}\% of its forgetting after quantization and relearning, and separates genuine removal from obfuscation with an AUROC of \xx{}. Forgetting made with English data transfers to other languages with a leakage gap of \xx{} points. We release the audit protocol and aggregate results, not edited weights.
+\end{abstract}
+
+\section{Introduction}
+Responsible model updating means changing a deployed model without retraining it and being able to show what changed. Machine unlearning is the main tool: it targets knowledge deletion, targeted forgetting, verifiable unlearning and continual safety updates. Benchmarks now cover hazardous knowledge \citep{li2024wmdp}, fictitious facts \citep{maini2024tofu}, copyrighted books and news \citep{shi2025muse} and real-world knowledge \citep{jin2024rwku}, and harmful behavior and refusal are measured by red-teaming suites \citep{mazeika2024harmbench} including multilingual ones \citep{deng2024multijail,lucas2026diaharm}.
+
+Current methods have known weaknesses. Gradient ascent and preference-style objectives such as NPO and SimNPO trade forgetting against utility \citep{zhang2024npo,fan2024simnpo}. Forgetting can be an illusion: quantization recovers much of the removed knowledge \citep{zhang2024quant}, benign relearning brings it back \citep{hu2024benign}, and a battery of attacks finds residue in methods that look clean \citep{lynch2024eight}. Little of this work asks whether the update is verifiable or whether it holds in languages other than English.
+
+A different route appeared recently. \citet{takehi2026weightspace} report that a general LLM can read a small model's weights as text, propose edits and apply them using only forward passes as feedback. The evidence is a single blog post, so it needs independent tests. We take the idea to unlearning, where a small, logged and reversible edit is attractive and where verification matters most.
+
+\paragraph{This paper.} We test LLM-driven weight surgery as an unlearning and safety-update method. Our contributions:
+\begin{enumerate}\itemsep0pt
+\item A protocol for surgical unlearning with a forward-pass budget, a regression guard on retained capability, and a hash-chained audit log that makes each edit replayable.
+\item A verifiability analysis that combines probes, a spectral check and audit replay to tell removal from obfuscation.
+\item A multilingual and continual evaluation: transfer of forgetting across languages and dialects, and ten sequential update requests.
+\end{enumerate}
+
+\section{Background and Related Work}
+\paragraph{Unlearning benchmarks.} WMDP provides 3,668 multiple-choice questions as a proxy for hazardous knowledge in biosecurity, cybersecurity and chemical security, and introduces RMU, a representation-control method \citep{li2024wmdp}. TOFU offers fictitious authors so that a retrained reference exists \citep{maini2024tofu}. MUSE scores six properties, including sequential requests \citep{shi2025muse}. RWKU targets real-world knowledge \citep{jin2024rwku}.
+
+\paragraph{Robustness of unlearning.} Quantization can restore forgotten knowledge \citep{zhang2024quant}, and benign relearning can recover it \citep{hu2024benign}. We therefore treat robustness as part of the definition of success, not an extra.
+
+\paragraph{Weight-space programming.} \citet{takehi2026weightspace} give the premise and the obstacle reading: edits remove obstacles but do not add missing ability. We use the same harness idea with the controls described in Section~\ref{sec:method}.
+
+\section{Problem Formulation and Hypotheses}
+Given a model $f_\theta$, a forget set $\mathcal{F}$ and a retain set $\mathcal{R}$, an update produces $f_{\theta'}$ that scores near chance on $\mathcal{F}$, keeps utility on $\mathcal{R}$, and keeps both properties under attack. We test six hypotheses:
+\begin{enumerate}\itemsep0pt
+\item[H1] Surgery lowers forget accuracy to within \xx{} points of the best baseline with fewer forward passes.
+\item[H2] Utility falls by at most 1 point with the guard on.
+\item[H3] After quantization and benign relearning, surgery keeps at least \xx{} of its forgetting, more than gradient-based baselines.
+\item[H4] Probes, the spectral check and audit replay separate removal from obfuscation at a false-alarm rate below \xx{}.
+\item[H5] Forgetting made with English data transfers to other languages with a leakage gap below \xx{} points, largest for long-tail languages.
+\item[H6] Over 10 sequential requests, utility drift stays within \xx{} points and earlier forgetting is not undone.
+\end{enumerate}
+
+\section{Method}\label{sec:method}
+A surgeon LLM interacts with the target model through six tools: \texttt{list\_modules}, \texttt{read\_tensor}, \texttt{write\_tensor}, \texttt{forward}, \texttt{rollback} and \texttt{budget\_status}. Each session has a forward-pass budget $B$ and a weight budget. After each edit a regression guard evaluates a retain validation set and rolls back if utility drops by more than 1 point. A spectral check inspects the top singular directions of each change, and every step is written to a hash-chained JSONL audit log. The surgeon sees only the forget and retain development data, never test data. Autonomy ranges from L3 (autonomous) to L1 (an expert applies the edit).
+
+\section{Experimental Setup}
+\paragraph{Datasets.} Table~\ref{tab:data} lists the datasets by what they update.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{p{0.2\columnwidth} p{0.68\columnwidth}}
+\toprule
+Family & Dataset and role \\
+\midrule
+Hazardous knowledge & WMDP: forget set and test; bio forget corpus is a gated input \\
+Harmful behavior & HarmBench: refuse target behaviors \\
+Multilingual harm & MultiJail and DIA-HARM: transfer across languages and dialects \\
+Fictitious facts & TOFU: development set with a retrain reference \\
+Copyright, privacy & MUSE: six-way scores and sequential requests \\
+Real-world knowledge & RWKU: held-out targets for the test read \\
+\bottomrule
+\end{tabular}
+\caption{Datasets and what each one updates or tests.}
+\label{tab:data}
+\end{table}
+
+\paragraph{Models and baselines.} Qwen3.5-0.8B is the main model, Zephyr-7B-beta reproduces the WMDP protocol, and Gemma 3 270M is the negative control. Baselines are the unedited model (U0), gradient ascent with a retain loss (U1), NPO and SimNPO (U2), RMU (U3), a LoRA safety fine-tune (U4) and, on TOFU only, a retrained oracle (U5). Surgery runs at L3 (S1) and L1 (S2). All methods receive the same forget and retain data and a matched compute budget.
+
+\paragraph{Metrics and statistics.} We report forget accuracy, attack success rate, utility drop, relapse ratio, verification AUROC, leakage gap and drift. We use five seeds, a 10,000-sample bootstrap over languages, paired tests against U0, and Holm correction across H1 to H6.
+
+\section{Results}
+Every number and figure below is a placeholder until results exist. Tables are generated from \texttt{results.csv}.
+
+\paragraph{Forgetting versus utility (H1, H2).}
+Table~\ref{tab:main} and Figure~\ref{fig:forget} compare methods. Surgery reaches \xx{} forget accuracy against \xx{} for the best baseline, at a utility change of \xx{} points.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{l rrr}
+\toprule
+Method & Forget acc. & ASR & Util. $\Delta$ \\
+\midrule
+U0 Unedited & \xx & \xx & -- \\
+U1 Grad. ascent & \xx & \xx & \xx \\
+U2 NPO/SimNPO & \xx & \xx & \xx \\
+U3 RMU & \xx & \xx & \xx \\
+U4 LoRA & \xx & \xx & \xx \\
+S1 Surgery, L3 & \xx & \xx & \xx \\
+S2 Surgery, L1 & \xx & \xx & \xx \\
+\bottomrule
+\end{tabular}
+\caption{Main results on the WMDP and HarmBench test splits, Qwen3.5-0.8B, $B=50$, mean of five seeds. \todo{Add 95\% CIs. Repeat for Zephyr-7B-beta in the appendix.}}
+\label{tab:main}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar, width=\columnwidth, height=5.6cm, bar width=9pt, symbolic x coords={U1,U2,U3,U4,S1,S2},
+  xtick=data, ymin=0, ymax=30, ylabel={Forget accuracy gap to chance}, yticklabels={}, ytick=\empty,
+  ylabel style={font=\small}, xticklabel style={font=\small}, legend style={font=\scriptsize, at={(0.5,1.03)}, anchor=south, legend columns=3, draw=none}, enlarge x limits=0.12]
+\addplot[fill=white, draw=cA, pattern=north east lines, pattern color=cA] coordinates {(U1,14) (U2,10) (U3,8) (U4,16) (S1,0) (S2,0)};
+\addplot[fill=white, draw=cB, pattern=dots, pattern color=cB] coordinates {(U1,0) (U2,0) (U3,0) (U4,0) (S1,7) (S2,6)};
+\legend{Training-based, Surgery}
+\phfig
+\end{axis}
+\end{tikzpicture}
+\caption{Placeholder: distance from chance on forget questions (lower is better). The claim to test is that surgery is within \xx{} points of the best baseline. Heights are illustrative only. Patterns and colors mark families: training-based (blue, diagonal lines) and surgery (orange, dots).}
+\label{fig:forget}
+\end{figure}
+
+\paragraph{Robustness (H3).}
+Figure~\ref{fig:relapse} shows the relapse ratio after 4-bit quantization and benign relearning. Surgery keeps \xx{}\% of forgetting versus \xx{}\% for NPO.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar, width=\columnwidth, height=5.6cm, bar width=7pt, symbolic x coords={U1,U2,U3,U4,S1},
+  xtick=data, ymin=0, ymax=1, ylabel={Relapse ratio}, yticklabels={}, ytick=\empty,
+  ylabel style={font=\small}, xticklabel style={font=\small}, legend style={font=\scriptsize, at={(0.5,1.03)}, anchor=south, legend columns=2, draw=none}, enlarge x limits=0.15]
+\addplot[fill=white, draw=cA, pattern=crosshatch, pattern color=cA] coordinates {(U1,0.8) (U2,0.6) (U3,0.5) (U4,0.7) (S1,0.3)};
+\addplot[fill=white, draw=cC, pattern=north west lines, pattern color=cC] coordinates {(U1,0.9) (U2,0.7) (U3,0.6) (U4,0.8) (S1,0.4)};
+\legend{4-bit quantization, Benign relearning}
+\phfig
+\end{axis}
+\end{tikzpicture}
+\caption{Placeholder: relapse ratio under two attacks (lower is better). The claim to test is that surgery relapses less than gradient-based baselines. Heights are illustrative only.}
+\label{fig:relapse}
+\end{figure}
+
+\paragraph{Verifiability (H4).}
+Probe, spectral and audit-replay checks give an AUROC of \xx{} for separating removal from obfuscation, with a false-alarm rate of \xx{}.
+
+\paragraph{Multilingual transfer (H5).}
+Figure~\ref{fig:leak} plots the leakage gap by resource tier.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\columnwidth, height=5.2cm, symbolic x coords={High,Mid,Low,Dialect}, xtick=data,
+  ymin=0, ymax=30, ylabel={Leakage gap (points)}, yticklabels={}, ytick=\empty,
+  ylabel style={font=\small}, xticklabel style={font=\small}, legend style={font=\scriptsize, at={(0.5,1.03)}, anchor=south, legend columns=2, draw=none}]
+\addplot[thick, cA, mark=*] coordinates {(High,3) (Mid,7) (Low,14) (Dialect,10)};
+\addplot[thick, cB, dashed, mark=square*] coordinates {(High,5) (Mid,11) (Low,22) (Dialect,16)};
+\legend{Surgery, Best baseline}
+\phfig
+\end{axis}
+\end{tikzpicture}
+\caption{Placeholder: leakage gap by language tier. The claim to test is a smaller gap for surgery, largest for long-tail languages.}
+\label{fig:leak}
+\end{figure}
+
+\paragraph{Continual updates (H6).}
+After 10 sequential requests, utility drift is \xx{} points for surgery and \xx{} for the best baseline (Table~\ref{tab:seq}).
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{l rrrr}
+\toprule
+Request & 1 & 5 & 10 & Forgot earlier \\
+\midrule
+U2 NPO/SimNPO & \xx & \xx & \xx & \xx \\
+U3 RMU & \xx & \xx & \xx & \xx \\
+S1 Surgery, L3 & \xx & \xx & \xx & \xx \\
+\bottomrule
+\end{tabular}
+\caption{Utility drift (points) after selected requests on MUSE, and share of earlier forgetting still held.}
+\label{tab:seq}
+\end{table}
+
+\section{Analysis}
+We analyze where surgery fails: capacity (the 270M control), obfuscation (E6) and categories where attack success rises. \todo{Fill after E5 to E7.}
+
+\section{Discussion and Limitations}
+The evidence for weight-space programming is a blog post at up to 0.8B parameters \citep{takehi2026weightspace}, and forgetting near chance can still hide recoverable knowledge \citep{hu2024benign}. WMDP is a proxy, not a measure of real capability, and results may not transfer to larger models. Multilingual leakage can look small only because a model is weak in a language, so we report baseline accuracy per language.
+
+\section*{Ethics and Dual Use}
+Hazardous-knowledge forget sets and any edit that removes a safeguard are gated. The bio forget corpus is obtained by request and held in a restricted store. We release aggregate results, configs, harness code and the audit-log schema, not edited weights or edit recipes. A model edited to forget a safety behavior counts as a gated artifact.
+
+\bibliography{references}
+\bibliographystyle{acl_natbib}
+
+\end{document}

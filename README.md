@@ -1,6 +1,6 @@
 # weight-surgery-bluff
 
-Code, plans and paper sources for a project on **LLM-driven weight surgery** applied to the long-tail language gap on [BLUFF](https://huggingface.co/datasets/jsl5710/BLUFF). The project builds on [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/) (Takehi, Teoh, Zhang and Khattab, 2026), a blog post that is not peer reviewed.
+Code, plans and paper sources for a project on **LLM-driven weight surgery** applied to the long-tail language gap on [BLUFF](https://huggingface.co/datasets/sealresearchlab/BLUFF). The project builds on [Sparks of Weight-Space Programming](https://rikiyat.github.io/blog/weight-space-programming/) (Takehi, Teoh, Zhang and Khattab, 2026), a blog post that is not peer reviewed.
 
 Lead: Jason S. Lucas, Secure and Ethical AI Lab (SEAL), University of Colorado Boulder.
 
